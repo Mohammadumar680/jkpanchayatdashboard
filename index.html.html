@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>J&K Panchayat Intelligence Dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+:root{
+  --ink:#1a1a2e;--ink2:#4a4a6a;--surface:#f7f6f2;--card:#fff;
+  --accent:#1d9e75;--accent-light:#e1f5ee;--accent-border:#9fe1cb;
+  --border:rgba(0,0,0,0.08);--border2:rgba(0,0,0,0.14);
+  --compare-a:#378add;--compare-b:#d85a30;
+  --chat-user:#1a1a2e;--chat-ai:#f0faf6;
+}
+[data-theme="dark"]{
+  --ink:#e8e8f0;--ink2:#9090b0;--surface:#111118;--card:#1c1c28;
+  --accent:#1d9e75;--accent-light:#0a2e22;--accent-border:#0f6e56;
+  --border:rgba(255,255,255,0.08);--border2:rgba(255,255,255,0.14);
+  --chat-user:#2a2a3e;--chat-ai:#0a2e22;
+}
+.shell{display:flex;flex-direction:column;height:100vh;overflow:hidden;background:var(--surface);transition:background 0.3s}
+.topbar{background:var(--ink);color:#fff;padding:11px 18px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid var(--accent)}
+.topbar-title{font-family:'Space Mono',monospace;font-size:13px;font-weight:700;letter-spacing:0.5px}
+.topbar-sub{font-size:11px;color:rgba(255,255,255,0.4);margin-top:1px}
+.topbar-right{display:flex;align-items:center;gap:8px}
+.live-badge{font-family:'Space Mono',monospace;font-size:10px;background:var(--accent);color:#fff;padding:4px 10px;border-radius:20px;letter-spacing:1px}
+.top-btn{background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);color:#fff;border-radius:20px;padding:4px 12px;font-size:11px;cursor:pointer;font-family:'DM Sans',sans-serif;transition:all 0.2s}
+.top-btn:hover{background:rgba(255,255,255,0.2)}
+.top-btn.active{background:var(--accent);border-color:var(--accent)}
+.body{display:flex;flex:1;overflow:hidden}
+
+/* SIDEBAR */
+.sidebar{width:310px;flex-shrink:0;background:var(--card);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;transition:background 0.3s}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border);flex-shrink:0}
+.stat-cell{background:var(--card);padding:10px 12px;transition:background 0.3s}
+.stat-cell .lbl{font-size:10px;color:var(--ink2);letter-spacing:0.5px;text-transform:uppercase;margin-bottom:2px}
+.stat-cell .val{font-family:'Space Mono',monospace;font-size:15px;font-weight:700;color:var(--ink)}
+.stat-cell .sub2{font-size:10px;color:var(--accent);margin-top:1px}
+.search-wrap{position:relative;padding:7px 9px;border-bottom:1px solid var(--border);flex-shrink:0}
+.search-icon{position:absolute;left:17px;top:50%;transform:translateY(-50%);font-size:12px;pointer-events:none;color:var(--ink2)}
+.search-input{width:100%;padding:6px 9px 6px 28px;border-radius:7px;border:1px solid var(--border2);background:var(--surface);font-family:'DM Sans',sans-serif;font-size:12px;color:var(--ink);outline:none;transition:border 0.2s}
+.search-input:focus{border-color:var(--accent)}
+.div-filter{display:flex;gap:4px;padding:6px 9px;border-bottom:1px solid var(--border);flex-shrink:0}
+.div-btn{flex:1;padding:4px;border-radius:6px;border:1px solid var(--border2);background:var(--surface);font-size:11px;cursor:pointer;font-family:'DM Sans',sans-serif;color:var(--ink2);transition:all 0.15s;text-align:center}
+.div-btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.section-head{padding:7px 11px;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--ink2);border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0}
+.district-list{flex:1;overflow-y:auto;padding:4px}
+.d-item{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:7px;cursor:pointer;transition:background 0.15s;margin-bottom:2px;border:1px solid transparent}
+.d-item:hover,.d-item.active{background:var(--accent-light);border-color:var(--accent-border)}
+.d-item.compare-a{background:#deeeff;border-color:#378add}
+.d-item.compare-b{background:#fdeee6;border-color:#d85a30}
+[data-theme="dark"] .d-item.compare-a{background:#0a1e33;border-color:#378add}
+[data-theme="dark"] .d-item.compare-b{background:#2a1008;border-color:#d85a30}
+.d-rank{font-family:'Space Mono',monospace;font-size:9px;color:#fff;background:var(--ink2);width:17px;height:17px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-weight:700}
+.d-rank.top3{background:var(--accent)}
+.d-info{flex:1;min-width:0}
+.d-name{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.d-meta{font-size:10px;color:var(--ink2)}
+.d-bar-wrap{width:48px;flex-shrink:0}
+.d-bar-bg{background:var(--border2);height:3px;border-radius:2px}
+.d-bar-fill{height:3px;border-radius:2px;background:var(--accent)}
+.d-pct{font-family:'Space Mono',monospace;font-size:10px;color:var(--accent);text-align:right;margin-top:2px}
+.cmp-tag{font-size:9px;font-weight:700;padding:1px 5px;border-radius:4px;margin-left:3px;flex-shrink:0}
+.cmp-tag.a{background:#378add;color:#fff}
+.cmp-tag.b{background:#d85a30;color:#fff}
+.no-results{text-align:center;padding:18px 10px;font-size:12px;color:var(--ink2)}
+
+/* MAP */
+.map-panel{flex:1;position:relative;overflow:hidden}
+#map{position:absolute;inset:0;width:100%;height:100%}
+.filter-bar{position:absolute;top:12px;left:12px;display:flex;gap:5px;z-index:999}
+.filter-btn{background:var(--card);border:1px solid var(--border2);border-radius:20px;padding:5px 11px;font-size:11px;cursor:pointer;font-family:'DM Sans',sans-serif;transition:all 0.15s;color:var(--ink)}
+.filter-btn.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.map-top-right{position:absolute;top:12px;right:12px;display:flex;gap:6px;z-index:999}
+.map-action-btn{background:var(--card);border:1px solid var(--border2);border-radius:8px;padding:5px 11px;font-size:11px;cursor:pointer;font-family:'DM Sans',sans-serif;color:var(--ink);transition:all 0.15s}
+.map-action-btn:hover{background:var(--accent-light)}
+.map-action-btn.on{background:var(--ink);color:#fff}
+.legend{position:absolute;bottom:20px;left:12px;background:var(--card);border-radius:10px;padding:9px 12px;font-size:11px;z-index:999;border:1px solid var(--border2);color:var(--ink)}
+.legend .l-row{display:flex;align-items:center;gap:7px;margin-bottom:3px}
+.legend .l-row:last-child{margin-bottom:0}
+.legend .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.ai-insight{position:absolute;bottom:20px;right:12px;background:var(--ink);color:#fff;border-radius:12px;padding:10px 13px;width:200px;font-size:11px;line-height:1.6;z-index:999}
+.ai-head{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--accent);margin-bottom:4px;font-family:'Space Mono',monospace}
+
+/* COMPARE PANEL */
+.compare-panel{position:absolute;bottom:0;left:0;right:0;z-index:1000;background:var(--card);border-top:2px solid var(--border2);padding:12px 16px;display:flex;gap:14px;align-items:flex-start;transition:transform 0.3s ease;transform:translateY(100%)}
+.compare-panel.open{transform:translateY(0)}
+.cmp-close{position:absolute;top:9px;right:12px;background:none;border:none;font-size:17px;cursor:pointer;color:var(--ink2);line-height:1}
+.cmp-col{flex:1;min-width:0}
+.cmp-col-head{font-size:11px;font-weight:500;padding:4px 8px;border-radius:6px;margin-bottom:8px;text-align:center;color:#fff}
+.cmp-col-head.a{background:#378add}
+.cmp-col-head.b{background:#d85a30}
+.cmp-row{display:flex;justify-content:space-between;font-size:11px;padding:4px 0;border-bottom:1px solid var(--border);color:var(--ink)}
+.cmp-row:last-child{border-bottom:none}
+.cmp-row .ck{color:var(--ink2);font-size:10px}
+.cmp-row .cv{font-family:'Space Mono',monospace;font-size:10px;font-weight:700}
+.cmp-row .cv.win{color:var(--accent)}
+.cmp-divider{width:1px;background:var(--border2);flex-shrink:0;align-self:stretch}
+.cmp-hint{font-size:11px;color:var(--ink2);text-align:center;padding-top:16px}
+
+/* LEADERBOARD OVERLAY */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:2000;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity 0.2s}
+.overlay.open{opacity:1;pointer-events:all}
+.overlay-box{background:var(--card);border-radius:14px;width:640px;max-height:80vh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 8px 40px rgba(0,0,0,0.25)}
+.overlay-head{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.overlay-head h2{font-size:14px;font-weight:500;color:var(--ink);font-family:'Space Mono',monospace}
+.overlay-close{background:none;border:none;font-size:18px;cursor:pointer;color:var(--ink2)}
+.overlay-body{overflow-y:auto;padding:12px 18px}
+.lb-table{width:100%;border-collapse:collapse;font-size:12px}
+.lb-table th{text-align:left;padding:8px 10px;font-size:10px;letter-spacing:0.5px;text-transform:uppercase;color:var(--ink2);border-bottom:2px solid var(--border2);font-weight:500}
+.lb-table td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--ink)}
+.lb-table tr:last-child td{border-bottom:none}
+.lb-table tr:hover td{background:var(--accent-light)}
+.lb-badge{display:inline-block;font-size:9px;padding:2px 7px;border-radius:10px;font-weight:700;color:#fff}
+.lb-badge.k{background:#378add}
+.lb-badge.j{background:#d85a30}
+.lb-bar-cell{width:100px}
+.lb-mini-bar{height:6px;border-radius:3px;background:var(--accent)}
+.export-row{display:flex;gap:8px;padding:10px 18px;border-top:1px solid var(--border);flex-shrink:0}
+.export-btn{padding:7px 16px;border-radius:8px;border:1px solid var(--border2);background:var(--surface);font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif;color:var(--ink);transition:all 0.15s}
+.export-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+/* AI CHAT */
+.chat-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:2000;display:flex;align-items:flex-end;justify-content:flex-end;padding:20px;opacity:0;pointer-events:none;transition:opacity 0.2s}
+.chat-overlay.open{opacity:1;pointer-events:all}
+.chat-box{background:var(--card);border-radius:14px;width:380px;height:520px;display:flex;flex-direction:column;box-shadow:0 8px 40px rgba(0,0,0,0.25);overflow:hidden}
+.chat-head{padding:12px 16px;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.chat-head-left{display:flex;align-items:center;gap:8px}
+.chat-dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.chat-title{font-family:'Space Mono',monospace;font-size:12px;font-weight:700}
+.chat-sub{font-size:10px;color:rgba(255,255,255,0.45);margin-top:1px}
+.chat-close{background:none;border:none;color:rgba(255,255,255,0.6);font-size:18px;cursor:pointer}
+.chat-messages{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.chat-msg{max-width:85%;padding:8px 11px;border-radius:10px;font-size:12px;line-height:1.5}
+.chat-msg.user{background:var(--chat-user);color:#fff;align-self:flex-end;border-bottom-right-radius:3px}
+.chat-msg.ai{background:var(--chat-ai);color:var(--ink);align-self:flex-start;border-bottom-left-radius:3px;border:1px solid var(--accent-border)}
+.chat-msg.thinking{opacity:0.6;font-style:italic}
+.chat-suggestions{padding:6px 12px;display:flex;flex-wrap:wrap;gap:5px;border-top:1px solid var(--border);flex-shrink:0}
+.chat-sug{font-size:10px;padding:4px 9px;border-radius:12px;border:1px solid var(--accent-border);background:var(--accent-light);color:var(--accent);cursor:pointer;font-family:'DM Sans',sans-serif;transition:all 0.15s}
+.chat-sug:hover{background:var(--accent);color:#fff}
+.chat-input-row{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--border);flex-shrink:0}
+.chat-input{flex:1;padding:7px 10px;border-radius:8px;border:1px solid var(--border2);background:var(--surface);font-family:'DM Sans',sans-serif;font-size:12px;color:var(--ink);outline:none}
+.chat-input:focus{border-color:var(--accent)}
+.chat-send{padding:7px 14px;border-radius:8px;background:var(--accent);color:#fff;border:none;font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif;font-weight:500;transition:opacity 0.15s}
+.chat-send:hover{opacity:0.85}
+.chat-send:disabled{opacity:0.4;cursor:not-allowed}
+.api-key-box{padding:14px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0}
+.api-key-box p{font-size:11px;color:var(--ink2);line-height:1.5}
+.api-key-input{padding:7px 10px;border-radius:7px;border:1px solid var(--border2);background:var(--card);font-size:12px;color:var(--ink);font-family:'Space Mono',monospace;outline:none;width:100%}
+.api-key-save{padding:6px 14px;border-radius:7px;background:var(--accent);color:#fff;border:none;font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif;align-self:flex-end}
+
+.leaflet-popup-content-wrapper{border-radius:10px!important;box-shadow:0 4px 20px rgba(0,0,0,0.15)!important}
+.leaflet-popup-content{margin:11px 13px!important}
+.popup-inner h3{font-size:13px;font-weight:500;color:#1a1a2e;border-bottom:2px solid #1d9e75;padding-bottom:4px;margin-bottom:6px;font-family:'DM Sans',sans-serif}
+.popup-inner .row{display:flex;justify-content:space-between;font-size:11px;padding:2px 0;font-family:'DM Sans',sans-serif}
+.popup-inner .row .k{color:#4a4a6a}
+.popup-inner .row .v{font-weight:500;font-family:'Space Mono',monospace;font-size:10px}
+
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+</style>
+</head>
+<body>
+<div class="shell" id="shell">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">Jammu &amp; Kashmir — Panchayat Intelligence Dashboard</div>
+      <div class="topbar-sub">20 Districts · Administrative &amp; Demographic Overview</div>
+    </div>
+    <div class="topbar-right">
+      <div class="live-badge">LIVE MAP</div>
+      <button class="top-btn" onclick="openLeaderboard()">📊 Leaderboard</button>
+      <button class="top-btn" onclick="openChat()" id="chatTopBtn">🤖 Ask AI</button>
+      <button class="top-btn" onclick="toggleDark()" id="darkBtn">🌙 Dark</button>
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="sidebar">
+      <div class="stat-grid">
+        <div class="stat-cell"><div class="lbl">Total Pop.</div><div class="val">1.25C+</div><div class="sub2">20 districts</div></div>
+        <div class="stat-cell"><div class="lbl">Panchayats</div><div class="val">3,627</div><div class="sub2">total units</div></div>
+        <div class="stat-cell"><div class="lbl">Avg Literacy</div><div class="val" id="avg-lit">—</div><div class="sub2">weighted avg</div></div>
+        <div class="stat-cell"><div class="lbl">Villages</div><div class="val" id="tot-vil">—</div><div class="sub2">across J&amp;K</div></div>
+      </div>
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input class="search-input" id="searchInput" type="text" placeholder="Search district..." oninput="renderList()"/>
+      </div>
+      <div class="div-filter">
+        <button class="div-btn on" data-div="all" onclick="setDiv(this)">All</button>
+        <button class="div-btn" data-div="Kashmir" onclick="setDiv(this)">Kashmir</button>
+        <button class="div-btn" data-div="Jammu" onclick="setDiv(this)">Jammu</button>
+      </div>
+      <div class="section-head" id="list-head">Districts — ranked by literacy</div>
+      <div class="district-list" id="dlist"></div>
+    </div>
+
+    <div class="map-panel">
+      <div class="filter-bar">
+        <button class="filter-btn on" onclick="setMode('literacy')">Literacy</button>
+        <button class="filter-btn" onclick="setMode('population')">Population</button>
+        <button class="filter-btn" onclick="setMode('panchayats')">Panchayats</button>
+        <button class="filter-btn" onclick="setMode('villages')">Villages</button>
+      </div>
+      <div class="map-top-right">
+        <button class="map-action-btn" id="cmpBtn" onclick="toggleCompareMode()">⚖️ Compare</button>
+        <button class="map-action-btn" id="cmpClearBtn" onclick="clearCompare()" style="display:none;color:#d85a30">✕ Clear</button>
+        <button class="map-action-btn" onclick="exportCSV()">⬇️ CSV</button>
+      </div>
+      <div id="map"></div>
+      <div class="legend" id="legend"></div>
+      <div class="ai-insight">
+        <div class="ai-head">AI Insight</div>
+        <div id="ai-text">Jammu (83.45%) leads literacy. Kishtwar (56.20%) and Bandipora (57.32%) need focused programs. Srinagar has only 21 panchayats reflecting its urban structure.</div>
+      </div>
+      <div class="compare-panel" id="comparePanel">
+        <button class="cmp-close" onclick="closeComparePanel()">✕</button>
+        <div class="cmp-col" id="cmpColA"><div class="cmp-col-head a">District A</div><div class="cmp-hint">Select a district</div></div>
+        <div class="cmp-divider"></div>
+        <div class="cmp-col" id="cmpColB"><div class="cmp-col-head b">District B</div><div class="cmp-hint">Select a second district</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- LEADERBOARD OVERLAY -->
+<div class="overlay" id="lbOverlay" onclick="e=>e.target===this&&closeLb()">
+  <div class="overlay-box" onclick="event.stopPropagation()">
+    <div class="overlay-head">
+      <h2>📊 District Leaderboard</h2>
+      <button class="overlay-close" onclick="closeLb()">✕</button>
+    </div>
+    <div class="overlay-body">
+      <table class="lb-table" id="lbTable"></table>
+    </div>
+    <div class="export-row">
+      <button class="export-btn" onclick="exportCSV()">⬇️ Export CSV</button>
+      <button class="export-btn" onclick="exportJSON()">⬇️ Export JSON</button>
+      <button class="export-btn" onclick="printReport()">🖨️ Print Report</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI CHAT OVERLAY -->
+<div class="chat-overlay" id="chatOverlay" onclick="if(event.target===this)closeChat()">
+  <div class="chat-box" onclick="event.stopPropagation()">
+    <div class="chat-head">
+      <div class="chat-head-left">
+        <div class="chat-dot"></div>
+        <div>
+          <div class="chat-title">J&K Data Assistant</div>
+          <div class="chat-sub">Powered by Claude AI</div>
+        </div>
+      </div>
+      <button class="chat-close" onclick="closeChat()">✕</button>
+    </div>
+    <div class="api-key-box" id="apiKeyBox">
+      <p>Enter your Anthropic API key to enable AI answers about J&K district data. Your key stays in this browser session only.</p>
+      <input class="api-key-input" id="apiKeyInput" type="password" placeholder="sk-ant-..."/>
+      <button class="api-key-save" onclick="saveApiKey()">Save & Start</button>
+    </div>
+    <div class="chat-messages" id="chatMessages">
+      <div class="chat-msg ai">👋 Hi! I'm your J&K Panchayat data assistant. Ask me anything about the 20 districts — literacy rates, population, panchayats, comparisons, and more!</div>
+    </div>
+    <div class="chat-suggestions" id="chatSugs">
+      <span class="chat-sug" onclick="askSug(this)">Which district has highest literacy?</span>
+      <span class="chat-sug" onclick="askSug(this)">Compare Kashmir vs Jammu division</span>
+      <span class="chat-sug" onclick="askSug(this)">Which districts need attention?</span>
+      <span class="chat-sug" onclick="askSug(this)">Most panchayats in J&K?</span>
+    </div>
+    <div class="chat-input-row">
+      <input class="chat-input" id="chatInput" placeholder="Ask about any district..." onkeydown="if(event.key==='Enter')sendChat()"/>
+      <button class="chat-send" id="chatSendBtn" onclick="sendChat()">Send</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const districts=[
+  {name:"Anantnag",lat:33.73,lng:75.15,area:"3574 sq kms",pop:1078692,literacy:64.32,tehsil:12,villages:395,panchayats:335,div:"Kashmir"},
+  {name:"Bandipora",lat:34.42,lng:74.64,area:"2475 sq kms",pop:392232,literacy:57.32,tehsil:7,villages:124,panchayats:151,div:"Kashmir"},
+  {name:"Baramulla",lat:34.20,lng:74.34,area:"4243 sq kms",pop:1008000,literacy:66.93,tehsil:18,villages:524,panchayats:402,div:"Kashmir"},
+  {name:"Budgam",lat:33.95,lng:74.78,area:"1361 sq kms",pop:753745,literacy:69.50,tehsil:9,villages:504,panchayats:296,div:"Kashmir"},
+  {name:"Doda",lat:33.13,lng:75.57,area:"2758 sq kms",pop:409936,literacy:64.68,tehsil:17,villages:400,panchayats:237,div:"Jammu"},
+  {name:"Ganderbal",lat:34.23,lng:74.78,area:"1045 sq kms",pop:297446,literacy:58.04,tehsil:6,villages:130,panchayats:126,div:"Kashmir"},
+  {name:"Jammu",lat:32.73,lng:74.87,area:"2342 sq kms",pop:1529958,literacy:83.45,tehsil:21,villages:897,panchayats:305,div:"Jammu"},
+  {name:"Kathua",lat:32.37,lng:75.52,area:"2502 sq kms",pop:616435,literacy:73.09,tehsil:11,villages:529,panchayats:257,div:"Jammu"},
+  {name:"Kishtwar",lat:33.31,lng:75.77,area:"7737 sq kms",pop:230696,literacy:56.20,tehsil:11,villages:157,panchayats:136,div:"Jammu"},
+  {name:"Kulgam",lat:33.65,lng:75.02,area:"1067 sq kms",pop:424483,literacy:59.23,tehsil:7,villages:273,panchayats:176,div:"Kashmir"},
+  {name:"Kupwara",lat:34.53,lng:74.26,area:"2379 sq kms",pop:875564,literacy:64.51,tehsil:16,villages:363,panchayats:356,div:"Kashmir"},
+  {name:"Poonch",lat:33.77,lng:74.09,area:"1674 sq kms",pop:476835,literacy:66.74,tehsil:6,villages:178,panchayats:228,div:"Jammu"},
+  {name:"Pulwama",lat:33.88,lng:74.91,area:"1090 sq kms",pop:560440,literacy:65.00,tehsil:8,villages:327,panchayats:189,div:"Kashmir"},
+  {name:"Rajouri",lat:33.38,lng:74.31,area:"2630 sq kms",pop:642415,literacy:68.17,tehsil:13,villages:386,panchayats:312,div:"Jammu"},
+  {name:"Ramban",lat:33.25,lng:75.25,area:"1329 sq kms",pop:283713,literacy:82.23,tehsil:8,villages:126,panchayats:124,div:"Jammu"},
+  {name:"Reasi",lat:33.08,lng:74.83,area:"1719 sq kms",pop:314667,literacy:58.15,tehsil:9,villages:259,panchayats:153,div:"Jammu"},
+  {name:"Samba",lat:32.56,lng:75.12,area:"91374 hect.",pop:316046,literacy:82.48,tehsil:6,villages:382,panchayats:101,div:"Jammu"},
+  {name:"Shopian",lat:33.72,lng:74.83,area:"612 sq kms",pop:266215,literacy:62.49,tehsil:7,villages:231,panchayats:98,div:"Kashmir"},
+  {name:"Srinagar",lat:34.08,lng:74.79,area:"2228 sq kms",pop:1235829,literacy:74.04,tehsil:7,villages:71,panchayats:21,div:"Kashmir"},
+  {name:"Udhampur",lat:32.93,lng:75.14,area:"2380 sq kms",pop:557689,literacy:68.49,tehsil:8,villages:357,panchayats:236,div:"Jammu"},
+];
+
+const sorted=[...districts].sort((a,b)=>b.literacy-a.literacy);
+let activeMode='literacy',activeDivFilter='all',compareMode=false,compareA=null,compareB=null;
+let dark=false,apiKey='',chatHistory=[];
+
+// Colors
+function litColor(l){if(l>=80)return'#085041';if(l>=70)return'#1d9e75';if(l>=60)return'#5dcaa5';return'#9fe1cb';}
+function popColor(p){if(p>1000000)return'#185fa5';if(p>600000)return'#378add';if(p>300000)return'#85b7eb';return'#b5d4f4';}
+function panColor(p){if(p>300)return'#993c1d';if(p>200)return'#d85a30';if(p>100)return'#f0997b';return'#f5c4b3';}
+function vilColor(v){if(v>700)return'#3b6d11';if(v>400)return'#639922';if(v>200)return'#97c459';return'#c0dd97';}
+function getColor(d){
+  if(compareMode){if(compareA&&compareA.name===d.name)return'#378add';if(compareB&&compareB.name===d.name)return'#d85a30';}
+  if(activeMode==='literacy')return litColor(d.literacy);
+  if(activeMode==='population')return popColor(d.pop);
+  if(activeMode==='panchayats')return panColor(d.panchayats);
+  return vilColor(d.villages);
+}
+function getRadius(d){
+  if(activeMode==='literacy')return 12+d.literacy/10;
+  if(activeMode==='population')return 10+Math.sqrt(d.pop/1000000)*20;
+  if(activeMode==='panchayats')return 10+d.panchayats/20;
+  return 10+d.villages/60;
+}
+
+const aiInsights={
+  literacy:"Jammu (83.45%) & Samba (82.48%) top literacy. Kishtwar (56.20%) & Bandipora (57.32%) need focused programs.",
+  population:"Jammu is most populous (15.3L). Shopian (2.7L) is smallest. Strong urban concentration in Srinagar.",
+  panchayats:"Baramulla (402) & Kupwara (356) lead. Srinagar has only 21 — reflecting its urban governance model.",
+  villages:"Jammu district (897 villages) is most dispersed. Srinagar (71) is highly urbanised."
+};
+const legends={
+  literacy:`<div style="font-size:10px;text-transform:uppercase;letter-spacing:0.5px;color:var(--ink2);margin-bottom:5px">Literacy Rate</div><div class="l-row"><div class="dot" style="background:#085041"></div><span>&gt;80%</span></div><div class="l-row"><div class="dot" style="background:#1d9e75"></div><span>70–80%</span></div><div class="l-row"><div class="dot" style="background:#5dcaa5"></div><span>60–70%</span></div><div class="l-row"><div class="dot" style="background:#9fe1cb"></div><span>&lt;60%</span></div>`,
+  population:`<div style="font-size:10px;text-transform:uppercase;letter-spacing:0.5px;color:var(--ink2);margin-bottom:5px">Population</div><div class="l-row"><div class="dot" style="background:#185fa5"></div><span>&gt;10L</span></div><div class="l-row"><div class="dot" style="background:#378add"></div><span>6–10L</span></div><div class="l-row"><div class="dot" style="background:#85b7eb"></div><span>3–6L</span></div><div class="l-row"><div class="dot" style="background:#b5d4f4"></div><span>&lt;3L</span></div>`,
+  panchayats:`<div style="font-size:10px;text-transform:uppercase;letter-spacing:0.5px;color:var(--ink2);margin-bottom:5px">Panchayats</div><div class="l-row"><div class="dot" style="background:#993c1d"></div><span>&gt;300</span></div><div class="l-row"><div class="dot" style="background:#d85a30"></div><span>200–300</span></div><div class="l-row"><div class="dot" style="background:#f0997b"></div><span>100–200</span></div><div class="l-row"><div class="dot" style="background:#f5c4b3"></div><span>&lt;100</span></div>`,
+  villages:`<div style="font-size:10px;text-transform:uppercase;letter-spacing:0.5px;color:var(--ink2);margin-bottom:5px">Villages</div><div class="l-row"><div class="dot" style="background:#3b6d11"></div><span>&gt;700</span></div><div class="l-row"><div class="dot" style="background:#639922"></div><span>400–700</span></div><div class="l-row"><div class="dot" style="background:#97c459"></div><span>200–400</span></div><div class="l-row"><div class="dot" style="background:#c0dd97"></div><span>&lt;200</span></div>`,
+};
+
+// MAP
+const map=L.map('map',{zoomControl:false,scrollWheelZoom:true}).setView([33.5,74.9],8);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap',maxZoom:14,opacity:0.7}).addTo(map);
+L.control.zoom({position:'topright'}).addTo(map);
+
+let markers=[];
+function renderMarkers(){
+  markers.forEach(m=>m.remove());markers=[];
+  districts.forEach((d,i)=>{
+    const m=L.circleMarker([d.lat,d.lng],{radius:getRadius(d),fillColor:getColor(d),color:'#fff',weight:2,fillOpacity:0.88,bubblingMouseEvents:false}).addTo(map);
+    m.bindPopup(`<div class="popup-inner"><h3>${d.name}</h3>
+      <div class="row"><span class="k">Division</span><span class="v">${d.div}</span></div>
+      <div class="row"><span class="k">Area</span><span class="v">${d.area}</span></div>
+      <div class="row"><span class="k">Population</span><span class="v">${d.pop.toLocaleString()}</span></div>
+      <div class="row"><span class="k">Literacy</span><span class="v">${d.literacy}%</span></div>
+      <div class="row"><span class="k">Tehsils</span><span class="v">${d.tehsil}</span></div>
+      <div class="row"><span class="k">Villages</span><span class="v">${d.villages}</span></div>
+      <div class="row"><span class="k">Panchayats</span><span class="v">${d.panchayats}</span></div>
+      <div class="row"><span class="k">Lat / Lng</span><span class="v">${d.lat}°N, ${d.lng}°E</span></div>
+    </div>`,{autoPan:false});
+    m.on('click',()=>handleClick(d,i));
+    markers.push(m);
+  });
+}
+function handleClick(d,i){
+  if(compareMode){
+    if(!compareA){compareA=d;}
+    else if(!compareB&&d.name!==compareA.name){compareB=d;}
+    else if(d.name===compareA.name){compareA=compareB;compareB=null;}
+    else if(compareB&&d.name===compareB.name){compareB=null;}
+    else{compareA=d;compareB=null;}
+    renderMarkers();renderList();renderComparePanel();
+  } else {
+    document.querySelectorAll('.d-item').forEach(el=>el.classList.remove('active'));
+    const si=sorted.findIndex(x=>x.name===d.name);
+    const items=document.querySelectorAll('.d-item');
+    if(items[si])items[si].classList.add('active');
+  }
+}
+
+function setMode(mode){
+  activeMode=mode;
+  document.querySelectorAll('.filter-btn').forEach(b=>{b.classList.toggle('on',b.textContent.toLowerCase()===mode);});
+  renderMarkers();
+  document.getElementById('legend').innerHTML=legends[mode];
+  document.getElementById('ai-text').innerHTML=aiInsights[mode];
+}
+
+// DARK MODE
+function toggleDark(){
+  dark=!dark;
+  document.getElementById('shell').setAttribute('data-theme',dark?'dark':'');
+  document.getElementById('darkBtn').textContent=dark?'☀️ Light':'🌙 Dark';
+  map.eachLayer(l=>{if(l._url)l.setOpacity(dark?0.45:0.7);});
+}
+
+// SEARCH / FILTER
+function setDiv(btn){
+  activeDivFilter=btn.dataset.div;
+  document.querySelectorAll('.div-btn').forEach(b=>b.classList.toggle('on',b===btn));
+  renderList();
+}
+function renderList(){
+  const q=document.getElementById('searchInput').value.toLowerCase().trim();
+  const dlist=document.getElementById('dlist');
+  dlist.innerHTML='';
+  let count=0;
+  sorted.forEach((d,i)=>{
+    if(!d.name.toLowerCase().includes(q))return;
+    if(activeDivFilter!=='all'&&d.div!==activeDivFilter)return;
+    count++;
+    const el=document.createElement('div');
+    el.className='d-item';
+    if(compareA&&compareA.name===d.name)el.classList.add('compare-a');
+    if(compareB&&compareB.name===d.name)el.classList.add('compare-b');
+    const tagA=compareA&&compareA.name===d.name?'<span class="cmp-tag a">A</span>':'';
+    const tagB=compareB&&compareB.name===d.name?'<span class="cmp-tag b">B</span>':'';
+    el.innerHTML=`<div class="d-rank ${i<3?'top3':''}">${i+1}</div>
+      <div class="d-info"><div class="d-name">${d.name}${tagA}${tagB}</div>
+      <div class="d-meta">${d.div} · ${(d.pop/100000).toFixed(1)}L · ${d.panchayats} panchayats</div></div>
+      <div class="d-bar-wrap"><div class="d-bar-bg"><div class="d-bar-fill" style="width:${d.literacy}%"></div></div>
+      <div class="d-pct">${d.literacy}%</div></div>`;
+    el.onclick=()=>{
+      const oi=districts.indexOf(d);
+      if(compareMode){handleClick(d,oi);}
+      else{map.setView([d.lat,d.lng],10,{animate:false});markers[oi].openPopup();document.querySelectorAll('.d-item').forEach(x=>x.classList.remove('active'));el.classList.add('active');}
+    };
+    dlist.appendChild(el);
+  });
+  if(!count)dlist.innerHTML=`<div class="no-results">No districts found</div>`;
+  document.getElementById('list-head').textContent=activeDivFilter==='all'?'Districts — ranked by literacy':`${activeDivFilter} · ${count} districts`;
+}
+
+// COMPARE
+function toggleCompareMode(){
+  compareMode=!compareMode;
+  document.getElementById('cmpBtn').classList.toggle('on',compareMode);
+  document.getElementById('cmpBtn').textContent=compareMode?'⚖️ Comparing…':'⚖️ Compare';
+  document.getElementById('cmpClearBtn').style.display=compareMode?'inline-block':'none';
+  if(compareMode)document.getElementById('comparePanel').classList.add('open');
+  else clearCompare();
+  renderMarkers();renderList();
+}
+function clearCompare(){
+  compareA=null;compareB=null;compareMode=false;
+  document.getElementById('cmpBtn').classList.remove('on');
+  document.getElementById('cmpBtn').textContent='⚖️ Compare';
+  document.getElementById('cmpClearBtn').style.display='none';
+  document.getElementById('comparePanel').classList.remove('open');
+  renderMarkers();renderList();
+}
+function closeComparePanel(){document.getElementById('comparePanel').classList.remove('open');}
+function renderComparePanel(){
+  const fields=[
+    {k:'Population',fn:d=>d.pop.toLocaleString(),raw:d=>d.pop,hi:'max'},
+    {k:'Literacy',fn:d=>d.literacy+'%',raw:d=>d.literacy,hi:'max'},
+    {k:'Area',fn:d=>d.area,raw:null},
+    {k:'Tehsils',fn:d=>d.tehsil,raw:d=>d.tehsil,hi:'max'},
+    {k:'Villages',fn:d=>d.villages,raw:d=>d.villages,hi:'max'},
+    {k:'Panchayats',fn:d=>d.panchayats,raw:d=>d.panchayats,hi:'max'},
+    {k:'Division',fn:d=>d.div,raw:null},
+  ];
+  function buildCol(d,slot){
+    if(!d)return`<div class="cmp-col-head ${slot}">${slot==='a'?'District A':'District B'}</div><div class="cmp-hint">Select a district</div>`;
+    return`<div class="cmp-col-head ${slot}">${d.name}</div>`+fields.map(f=>{
+      let win='';
+      if(f.raw&&compareA&&compareB){const va=f.raw(compareA),vb=f.raw(compareB);if(slot==='a'&&va>vb)win=' win';if(slot==='b'&&vb>va)win=' win';}
+      return`<div class="cmp-row"><span class="ck">${f.k}</span><span class="cv${win}">${f.fn(d)}</span></div>`;
+    }).join('');
+  }
+  document.getElementById('cmpColA').innerHTML=buildCol(compareA,'a');
+  document.getElementById('cmpColB').innerHTML=buildCol(compareB,'b');
+  document.getElementById('comparePanel').classList.add('open');
+}
+
+// LEADERBOARD
+function openLeaderboard(){
+  const tbl=document.getElementById('lbTable');
+  const cols=['Rank','District','Division','Literacy','Population','Panchayats','Villages','Tehsils'];
+  tbl.innerHTML=`<thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead>`;
+  const tbody=document.createElement('tbody');
+  sorted.forEach((d,i)=>{
+    const tr=document.createElement('tr');
+    const maxLit=sorted[0].literacy;
+    tr.innerHTML=`
+      <td style="font-family:'Space Mono',monospace;font-size:11px;font-weight:700;color:${i<3?'#1d9e75':'var(--ink2)'}">#${i+1}</td>
+      <td style="font-weight:500;color:var(--ink)">${d.name}</td>
+      <td><span class="lb-badge ${d.div==='Kashmir'?'k':'j'}">${d.div}</span></td>
+      <td class="lb-bar-cell">
+        <div style="display:flex;align-items:center;gap:6px">
+          <div style="flex:1;background:var(--border2);border-radius:3px;height:6px"><div class="lb-mini-bar" style="width:${(d.literacy/maxLit*100).toFixed(0)}%"></div></div>
+          <span style="font-family:'Space Mono',monospace;font-size:10px;color:var(--accent)">${d.literacy}%</span>
+        </div>
+      </td>
+      <td style="font-family:'Space Mono',monospace;font-size:11px">${(d.pop/100000).toFixed(1)}L</td>
+      <td style="font-family:'Space Mono',monospace;font-size:11px">${d.panchayats}</td>
+      <td style="font-family:'Space Mono',monospace;font-size:11px">${d.villages}</td>
+      <td style="font-family:'Space Mono',monospace;font-size:11px">${d.tehsil}</td>`;
+    tbody.appendChild(tr);
+  });
+  tbl.appendChild(tbody);
+  document.getElementById('lbOverlay').classList.add('open');
+}
+function closeLb(){document.getElementById('lbOverlay').classList.remove('open');}
+document.getElementById('lbOverlay').addEventListener('click',function(e){if(e.target===this)closeLb();});
+
+// EXPORT
+function exportCSV(){
+  const headers='District,Division,Lat,Lng,Area,Population,Literacy,Tehsils,Villages,Panchayats';
+  const rows=districts.map(d=>`${d.name},${d.div},${d.lat},${d.lng},"${d.area}",${d.pop},${d.literacy},${d.tehsil},${d.villages},${d.panchayats}`);
+  const csv=[headers,...rows].join('\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  a.download='jk_panchayat_data.csv';a.click();
+}
+function exportJSON(){
+  const a=document.createElement('a');
+  a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(districts,null,2));
+  a.download='jk_panchayat_data.json';a.click();
+}
+function printReport(){
+  const w=window.open('','_blank');
+  let html=`<html><head><title>J&K Panchayat Report</title>
+  <style>body{font-family:sans-serif;font-size:12px;padding:20px}h1{font-size:16px;margin-bottom:8px}h2{font-size:13px;color:#4a4a6a;margin:16px 0 8px}table{width:100%;border-collapse:collapse}th{background:#1a1a2e;color:#fff;padding:7px 10px;text-align:left;font-size:11px}td{padding:6px 10px;border-bottom:1px solid #eee;font-size:11px}.badge{padding:2px 8px;border-radius:10px;font-size:9px;font-weight:700;color:#fff}.k{background:#378add}.j{background:#d85a30}</style></head><body>
+  <h1>Jammu & Kashmir — Panchayat Data Report</h1>
+  <p style="color:#4a4a6a;font-size:11px">Generated on ${new Date().toLocaleDateString()}</p>
+  <h2>District Summary (ranked by literacy)</h2>
+  <table><thead><tr><th>Rank</th><th>District</th><th>Division</th><th>Literacy</th><th>Population</th><th>Panchayats</th><th>Villages</th><th>Tehsils</th></tr></thead><tbody>`;
+  sorted.forEach((d,i)=>{
+    html+=`<tr><td>${i+1}</td><td>${d.name}</td><td><span class="badge ${d.div==='Kashmir'?'k':'j'}">${d.div}</span></td><td>${d.literacy}%</td><td>${d.pop.toLocaleString()}</td><td>${d.panchayats}</td><td>${d.villages}</td><td>${d.tehsil}</td></tr>`;
+  });
+  html+=`</tbody></table></body></html>`;
+  w.document.write(html);w.document.close();w.print();
+}
+
+// AI CHAT
+function openChat(){document.getElementById('chatOverlay').classList.add('open');document.getElementById('chatTopBtn').classList.add('active');}
+function closeChat(){document.getElementById('chatOverlay').classList.remove('open');document.getElementById('chatTopBtn').classList.remove('active');}
+function saveApiKey(){
+  const k=document.getElementById('apiKeyInput').value.trim();
+  if(!k.startsWith('sk-')){alert('Please enter a valid Anthropic API key starting with sk-');return;}
+  apiKey=k;
+  document.getElementById('apiKeyBox').style.display='none';
+  addMsg('ai','✅ API key saved! Ask me anything about J&K district data.');
+}
+function addMsg(role,text){
+  const msgs=document.getElementById('chatMessages');
+  const div=document.createElement('div');
+  div.className=`chat-msg ${role}`;
+  div.innerHTML=text;
+  msgs.appendChild(div);
+  msgs.scrollTop=msgs.scrollHeight;
+  return div;
+}
+function askSug(el){
+  document.getElementById('chatInput').value=el.textContent;
+  sendChat();
+}
+async function sendChat(){
+  const input=document.getElementById('chatInput');
+  const q=input.value.trim();
+  if(!q)return;
+  if(!apiKey){addMsg('ai','⚠️ Please enter your Anthropic API key first to use the AI assistant.');return;}
+  input.value='';
+  addMsg('user',q);
+  document.getElementById('chatSendBtn').disabled=true;
+  const thinking=addMsg('ai','<span class="thinking">Thinking…</span>');
+  const systemPrompt=`You are a helpful data analyst assistant for a J&K Panchayat dashboard. Answer questions ONLY about the following district data. Be concise, factual, and helpful. Use numbers from the data. Format answers clearly.
+
+DISTRICT DATA (JSON):
+${JSON.stringify(districts,null,2)}
+
+Key stats:
+- Total panchayats: 3627
+- Total villages: ${districts.reduce((s,d)=>s+d.villages,0)}
+- Avg literacy: ${(districts.reduce((s,d)=>s+d.literacy,0)/20).toFixed(2)}%
+- Kashmir division: ${districts.filter(d=>d.div==='Kashmir').map(d=>d.name).join(', ')}
+- Jammu division: ${districts.filter(d=>d.div==='Jammu').map(d=>d.name).join(', ')}
+
+Answer in 2-4 sentences max. Use bullet points for comparisons.`;
+  chatHistory.push({role:'user',content:q});
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:400,system:systemPrompt,messages:chatHistory})
+    });
+    const data=await res.json();
+    if(data.error){thinking.innerHTML='❌ '+data.error.message;chatHistory.pop();return;}
+    const reply=data.content[0].text;
+    chatHistory.push({role:'assistant',content:reply});
+    thinking.innerHTML=reply.replace(/\n/g,'<br>');
+  }catch(e){
+    thinking.innerHTML='❌ Error: Could not reach API. Check your key and internet connection.';
+    chatHistory.pop();
+  }
+  document.getElementById('chatSendBtn').disabled=false;
+}
+
+// INIT
+document.getElementById('legend').innerHTML=legends['literacy'];
+document.getElementById('avg-lit').textContent=(districts.reduce((s,d)=>s+d.literacy,0)/20).toFixed(1)+'%';
+document.getElementById('tot-vil').textContent=districts.reduce((s,d)=>s+d.villages,0).toLocaleString();
+renderList();
+renderMarkers();
+</script>
+</body>
+</html>
